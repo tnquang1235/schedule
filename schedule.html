@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Schedule</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        
+        :root {
+            --ueh-blue: #003366; 
+            --ueh-dark: #002244;
+            --date-bg: #e2e8f0; /* Màu nền header ngày nổi bật hơn */
+            --afternoon-row: #f9fbff; 
+            --today-highlight: #fffceb;
+            --holiday-bg: #fff1f2;
+            --holiday-text: #e11d48;
+            --border-heavy: #94a3b8; /* Màu viền đậm */
+            /* Màu nền nhẹ cho các buổi */
+            --bg-morning: #ffffff;
+            --bg-afternoon: #f8fafc;
+            --bg-evening: #fcfcfc;
+        }
+
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #f1f5f9;
+            color: #1e293b;
+            margin: 0;
+            padding: 12px;
+        }
+
+        .table-container {
+            height: calc(100vh - 24px);
+            overflow: auto;
+            border-radius: 8px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            background: white;
+            border: 1px solid #cbd5e1;
+            scroll-padding-top: 45px; /* TODO: Tạo khoảng đệm khi cuộn */ 
+        }
+
+        table { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; }
+
+        /* Header */
+        thead th {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            background: var(--ueh-blue);
+            color: white;
+            padding: 12px 8px;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        /* Cột Tuần */
+        .sticky-col {
+            position: sticky;
+            left: 0;
+            z-index: 20;
+            background: #ffffff;
+            border-right: 1px solid #e2e8f0;
+            font-weight: 700;
+        }
+
+        th.sticky-col{
+            z-index: 60; 
+            background: var(--ueh-blue);
+        }
+
+        /* Hàng Ngày - Tô đậm viền TRÊN */
+        .date-header-row td {
+            background-color: var(--date-bg);
+            padding: 6px 10px;
+            border-top: 2.5px solid var(--border-heavy) !important; /* VIỀN TRÊN ĐẬM */
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        /* Cột tuần cũng cần viền trên đậm khi bắt đầu hàng ngày mới */
+        .week-cell {
+            border-top: 2.5px solid var(--border-heavy) !important;
+            vertical-align: middle;
+            background-color: #fcfcfc;
+        }
+
+        /* Tô màu nhẹ theo buổi */
+        .shift-morning { background-color: var(--bg-morning); }
+        .shift-afternoon { background-color: var(--bg-afternoon); }
+        .shift-evening { background-color: var(--bg-evening); }
+        .today-highlight { background-color: var(--today-highlight) !important; }
+        .holiday-cell { background-color: var(--holiday-bg) !important; color: var(--holiday-text) !important; }
+
+        .event-card {
+            border-radius: 6px;
+            padding: 6px 8px;
+            font-size: 0.75rem;
+            border-left: 3px solid;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+
+        .shift-label {
+            font-size: 9px;
+            text-transform: uppercase;
+            font-weight: 500;
+            color: #cbd5e1;
+            position: absolute;
+            top: 4px;
+            left: 6px;
+        }
+
+        .holiday-label {
+            font-size: 10px;
+            font-weight: 600;
+            color: #e11d48;
+            max-width: 90px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .week-label { font-size: 1.95rem; display: block; }
+        .year-label { font-size: 0.65rem; font-weight: 400; opacity: 0.7; display: block; margin-top: 2px; }
+
+        /* Scrollbar tinh tế */
+        .table-container::-webkit-scrollbar { width: 6px; height: 6px; }
+        .table-container::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+
+        @media (max-width: 1024px) {
+            table { min-width: 1000px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="table-container">
+    <table id="scheduleTable">
+        <thead>
+            <tr>
+                <th class="w-20 sticky-col week">Tuần</th>
+                <th class="border-r border-slate-700 monday">Thứ Hai</th>
+                <th class="border-r border-slate-700 tuesday">Thứ Ba</th>
+                <th class="border-r border-slate-700 wednesday">Thứ Tư</th>
+                <th class="border-r border-slate-700 thursday">Thứ Năm</th>
+                <th class="border-r border-slate-700 friday">Thứ Sáu</th>
+                <th class="border-r border-slate-700 saturday">Thứ Bảy</th>
+                <th class="border-r border-slate-700 sunday">Chủ Nhật</th>
+            </tr>
+        </thead>
+        <tbody id="calendar-body">
+            <!-- JS rendering -->
+        </tbody>
+    </table>
+</div>
+
+<script>
+const SHIFT = { MORNING: 0, AFTERNOON: 1, EVENING: 2 };
+const COLORS = {
+    BLUE: {bg: '#dbeafe', border: '#2563eb', text: '#1e40af'},
+    GREEN: {bg: '#dcfce7', border: '#16a34a', text: '#14532d'},
+    PURPLE: {bg: '#ede9fe', border: '#7c3aed', text: '#4c1d95'},
+    ORANGE: {bg: '#ffedd5', border: '#ea580c', text: '#7c2d12'},
+    TEAL: {bg: '#ccfbf1', border: '#0d9488', text: '#134e4a'},
+    GRAY: {bg: '#e2e8f0', border: '#475569', text: '#0f172a'}
+};
+const holidays = {
+    "2026-01-01": "Năm mới",
+    "2026-02-13": "Tết", 
+    "2026-02-14": "Tết", 
+    "2026-02-15": "Tết",
+    "2026-02-16": "Tết", 
+    "2026-02-17": "Tết", 
+    "2026-02-18": "Tết",
+    "2026-04-26": "Giỗ Tổ", 
+    "2026-04-30": "Giải Phóng", 
+    "2026-05-01": "Quốc Tế LĐ",
+    "2026-09-02": "Quốc Khánh"
+};
+// TODO: Cập nhật thời khóa biểu
+// dayOfWeek: Thứ
+// shift: Buổi
+const courses = [
+    { name: "Triết học", location: "B1-1404", dayOfWeek: 3, start: "2026-06-03", end: "2026-06-24", shift: SHIFT.EVENING, color: COLORS.BLUE },
+    { name: "Triết học", location: "B1-1404", dayOfWeek: 1, start: "2026-03-09", end: "2026-06-22", shift: SHIFT.EVENING, color: COLORS.BLUE },
+    { name: "Kinh tế học quản lý", location: "B1-1404", dayOfWeek: 3, start: "2026-03-11", end: "2026-05-27", shift: SHIFT.EVENING, color: COLORS.GREEN },
+    { name: "PP Nghiên cứu khoa học", location: "B1-1404", dayOfWeek: 5, start: "2026-03-13", end: "2026-06-05", shift: SHIFT.EVENING, color: COLORS.PURPLE },
+    { name: "Kinh tế học bền vững", location: "B1-1404", dayOfWeek: 1, start: "2026-06-29", end: "2026-09-21", shift: SHIFT.EVENING, color: COLORS.ORANGE },
+    { name: "Kinh tế lượng ứng dụng", location: "B1-1404", dayOfWeek: 3, start: "2026-07-01", end: "2026-09-23", shift: SHIFT.EVENING, color: COLORS.TEAL },
+    { name: "Kinh tế lượng ứng dụng", location: "B1-1404", dayOfWeek: 5, start: "2026-09-25", end: "2026-09-25", shift: SHIFT.EVENING, color: COLORS.TEAL },
+    { name: "Kinh tế vĩ mô", location: "B1-1408", dayOfWeek: 2, start: "2026-09-15", end: "2026-09-15", shift: SHIFT.EVENING, color: COLORS.GRAY },
+    { name: "Kinh tế vĩ mô", location: "B1-1408", dayOfWeek: 4, start: "2026-07-02", end: "2026-09-24", shift: SHIFT.EVENING, color: COLORS.GRAY }
+];
+
+function getISOWeek(date) {
+    const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+}
+
+function render() {
+    const tbody = document.getElementById('calendar-body');
+    const todayStr = new Date().toISOString().split('T')[0];
+    
+    let iterDate = new Date("2026-01-01");  //TODO: Chỉnh thời gian bắt đầu của lịch
+    const endYear = new Date("2026-09-27"); //TODO: Chỉnh thời gian kết thúc của lịch
+    // Lùi về thứ 2 của tuần chứa 01/01
+    let day = iterDate.getDay();
+    let diff = iterDate.getDate() - day + (day == 0 ? -6 : 1);
+    iterDate.setDate(diff);
+
+    let contentHtml = "";
+
+    while (iterDate <= endYear) {
+        const weekNum = getISOWeek(iterDate);
+        const currentYear = iterDate.getFullYear();
+        const weekRowId = `week-${currentYear}-${weekNum}`;
+        
+        let daysInWeek = [];
+        let temp = new Date(iterDate);
+        for(let i=0; i<7; i++) {
+            daysInWeek.push(new Date(temp));
+            temp.setDate(temp.getDate() + 1);
+        }
+
+        // HÀNG NGÀY (HEADER PHỤ)
+        contentHtml += `<tr id="${weekRowId}" class="date-header-row">
+            <td rowspan="4" class="sticky-col week-cell text-center">
+                <div class="week-label">${weekNum}</div>
+                <span class="year-label">${currentYear}</span>
+            </td>`;
+        
+        daysInWeek.forEach(d => {
+            const dStr = d.toISOString().split('T')[0];
+            const isToday = dStr === todayStr;
+            const holidayName = holidays[dStr];
+            
+            contentHtml += `<td class="border-r border-slate-100 ${isToday ? 'today-highlight' : ''}">
+                <div class="flex justify-between items-center">
+                    <span class="text-[13px] font-semibold text-slate-700">${d.getDate()}/${d.getMonth()+1}</span>
+                    ${holidayName ? `<span class="holiday-label" title="${holidayName}">${holidayName}</span>` : ''}
+                </div>
+            </td>`;
+        });
+        contentHtml += `</tr>`;
+
+        // HÀNG CÁC BUỔI
+        const shiftNames = ["Sáng", "Chiều", "Tối"];
+        const shiftClasses = ['shift-morning', 'shift-afternoon', 'shift-evening'];
+
+        for(let s=0; s<3; s++) {
+            contentHtml += `<tr class="h-20 ${shiftClasses[s]}">`;
+            daysInWeek.forEach(d => {
+                const dStr = d.toISOString().split('T')[0];
+                const isToday = dStr === todayStr;
+                const isHoliday = holidays[dStr];
+                const dow = d.getDay() === 0 ? 7 : d.getDay();
+
+                const event = courses.find(c => 
+                    c.dayOfWeek === dow && dStr >= c.start && dStr <= c.end && c.shift === s
+                );
+
+                contentHtml += `<td class="p-1 border-r border-b border-slate-50 relative ${isToday ? 'today-highlight' : ''} ${isHoliday ? 'holiday-cell opacity-30' : ''}">`;
+                if (event && !isHoliday) {
+                    contentHtml += `
+                        <div class="event-card" style="background-color: ${event.color.bg}; border-color: ${event.color.border}; color: ${event.color.text}">
+                            <div class="font-bold leading-tight mb-0.5">${event.name}</div>
+                            <div class="text-[9px] font-medium opacity-70">📍 ${event.location}</div>
+                        </div>`;
+                } else if (!isHoliday) {
+                    contentHtml += `<span class="shift-label">${shiftNames[s]}</span>`;
+                }
+                contentHtml += `</td>`;
+            });
+            contentHtml += `</tr>`;
+        }
+
+        iterDate.setDate(iterDate.getDate() + 7);
+    }
+    
+    tbody.innerHTML = contentHtml;
+
+    // Cuộn tới tuần hiện tại
+    const currentWeekNum = getISOWeek(new Date());
+    const currentYear = new Date().getFullYear();
+    const currentEl = document.getElementById(`week-${currentYear}-${currentWeekNum}`);
+    if (currentEl) {
+        setTimeout(() => currentEl.scrollIntoView({ behavior: 'smooth', block: 'start' }), 500);
+    }
+}
+
+window.onload = render;
+</script>
+</body>
+</html>
